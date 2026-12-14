@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>工作空间备份 · Workspace Backup</title>
-<meta name="description" content="记录 ChatGPT Business 工作空间的增量备份流程，并将快照保存为本地 ZIP。">
+<title>ChatGPT 备份与恢复指南 · Workspace Backup</title>
+<meta name="description" content="从官方导出到双账号增量、附件去重、压缩、加密与离线恢复。">
 <style>
 :root{color-scheme:light;--paper:#edf5fa;--ink:#132638;--muted:#455f73;--line:#a8c3d5;--blue:#174e7a;--white:#f9fcfe}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.7 system-ui,sans-serif}
@@ -27,22 +27,41 @@ header small{font-weight:800;letter-spacing:.12em}nav a{text-decoration:none}nav
 .branches b{display:block;color:var(--blue);margin-bottom:.3rem}
 .end{color:white;background:var(--blue)}dd{max-width:45em}dt,dd{padding:.35em 0}
 @media(max-width:38rem){.branches{grid-template-columns:1fr}.branches b{display:inline;margin-right:.6rem}.flow{font-size:.92rem}dt{padding-bottom:0}}
-</style>
-<header><small>WORKSPACE BACKUP</small><nav><a href="#workflow">流程图</a><a href="#notes">踩过的坑</a><a href="#tools">使用工具</a></nav></header>
+nav a{font-size:.88rem}header{gap:1rem}h1{font-size:clamp(2.45rem,6vw,4.7rem)}p{max-width:49em}section{padding:3rem 0;scroll-margin-top:1rem}section h2{font-size:clamp(1.55rem,3vw,2.2rem);line-height:1.3}h3{margin:1.65rem 0 .55rem}.pair{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}article,form{background:var(--white);padding:1.4rem;border-radius:.7rem}article h3{margin:0}details{margin-top:1.3rem;border:1px solid var(--line);padding:1rem;border-radius:.6rem}summary,button,input{cursor:pointer}summary{font-weight:600;color:var(--blue)}.steps{max-width:50em;padding-left:1.5em}.steps li{padding:.4rem 0 .4rem .35rem}.steps li::marker{color:var(--blue);font-weight:bold}dd{padding-bottom:1rem}pre{background:var(--ink);color:white;padding:1rem;overflow-x:auto;border-radius:.5rem;font-size:.9em}code{overflow-wrap:anywhere}.bar{padding:.7em 0;background:linear-gradient(var(--blue),var(--blue)) left bottom/var(--w) 5px no-repeat}label{display:block;padding:.45em 0}input{accent-color:var(--blue);width:1.15rem;height:1.15rem;vertical-align:middle}output{float:right;font-weight:bold}button{border:0;background:var(--blue);color:white;padding:.7em 1em;border-radius:.4rem;margin-top:1rem}.hero>*{min-width:0}body{overflow-wrap:anywhere}small{font-size:.82rem}@media(max-width:45rem){.pair{grid-template-columns:1fr}nav{gap:.65rem}section{padding:2rem 0}output{float:none}main,header,footer{width:calc(100% - 2rem)}.file{padding:1rem}}</style>
+<body><header><small>WORKSPACE BACKUP / 实作手册</small><nav><a href="#start">从零开始</a><a href="#workflow">流程图</a><a href="#tools">脚本</a><a href="#notes">返工记录</a><a href="#size">压缩</a><a href="#restore">恢复</a></nav></header>
 <main>
-  <div class="hero">
-    <div><small>为 ChatGPT Business 工作空间设计</small>
-      <h1>把工作空间<br>备份到本地</h1>
-      <p>查看哪些聊天新增或更新，按需补取正文，再把备份导出为一个 ZIP 文件。每次导出生成新快照，便于保留过去的备份。</p>
-      <a href="#workflow">查看备份流程图 ↓</a>
-    </div>
-    <figure class="file"><figcaption>增量备份 · 计数示例</figcaption>
-      <p>扫描到 100 条聊天</p>
-      <div>＋ 12 条新增<br>↻ 18 条有更新<br>＝ 70 条未变</div>
-      <figcaption>本轮只需处理 30 条</figcaption>
-    </figure>
-  </div>
-  <section id="workflow"><h2>从一次扫描到一份离线快照</h2>
+<div class="hero"><div><small>ChatGPT 个人版与 Business · 2026.12</small>
+<h1>备份之后，<br>找得到吗？</h1>
+<p>换一台电脑，找回一条聊天、当时用的附件和项目指令。第一次动手，先跟着下面的官方路径做一份能离线打开的小档案。</p>
+<a href="#start">开始第一次备份 ↓</a>　<a href="#restore">已有 ZIP，直接恢复</a></div>
+<figure class="file"><figcaption>双账号实录 · 整包大小</figcaption>
+<div class="bar" style="--w:100%">合包　2.475 GB</div>
+<div class="bar" style="--w:96.44%">去重　2.387 GB</div>
+<div class="bar" style="--w:56.4%">重组　1.396 GB</div>
+<div class="bar" style="--w:56.8%">增量　1.406 GB</div>
+<p>最小的一版还原了 5 份原 ZIP，逐份比对 SHA-256。后来又收进新聊天，体积略有回升。</p></figure></div>
+<section id="start"><h2>第一次备份，从哪里点？</h2>
+<p>先记下今天的日期、当前工作空间和登录账号，用 A、B 代称。挑一条旧聊天、一条最近更新的聊天、一份有附件的聊天，记下各自的关键词，留到最后抽查。</p>
+<div class="pair"><article><h3>个人工作空间</h3>
+<p>打开 <a href="https://chatgpt.com/">ChatGPT</a> → 头像 → 设置 → 数据控制 → 导出数据 → 导出 → 确认导出。</p>
+<p>留意邮件或短信，最长可能等 7 天。设置里申请的下载链接收到后 24 小时过期，下载时登录申请账号。申请处理中先等结果。</p>
+<p>还有一条路：在 <a href="https://privacy.openai.com/">隐私门户</a> 选 Make a Privacy Request → I have a consumer ChatGPT account → Download my data。有效期看通知。</p>
+<a href="https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data">个人导出与查看说明 ↗</a></article>
+<article><h3>Business 工作空间</h3>
+<p>切到对应的 Business 工作空间。所有者打开工作空间设置 → 成员（Members）→ 目标成员旁的 ··· → 导出数据（如有）。逐个确认成员，分别记录申请与收件时间。</p>
+<p>普通成员需要联系工作空间所有者。所有者也看不到按钮时，记录这个缺口并向官方支持确认。先保存有权访问的重点聊天、项目指令与原件，以免停订后失去访问。</p>
+<a href="https://help.openai.com/en/articles/8798634-managing-data-sharing-and-privacy-in-chatgpt-business">Business 成员导出说明 ↗</a></article></div>
+<h3>拿到 ZIP 后，先做这四步</h3>
+<ol class="steps"><li><b>按账号落盘。</b>在本地建一个带日期的文件夹，里面建「原包/A」「原包/B」「附件」「项目与配置」。单账号只建 A。下载的原 ZIP 原样放入，再解压一份到旁边的临时目录。</li>
+<li><b>打开检查。</b>双击解压后的 <code>index.html</code>，点 Choose folder 选择整个解压目录，在 ChatGPT 和 Files 中找前面记下的样本。旧版可打开 <code>chat.html</code>。若只有 JSON，保留所有分片，用本地文本编辑器搜索关键词。不同导出版本的结构会有差异。</li>
+<li><b>补齐日常工作需要的材料。</b>按下面的表格对账，把找不到的项目单独记下来。官方包还没到时，可以先把有权保存的关键对话复制到本地文本，附标题、日期和链接，逐件下载关联文件。</li>
+<li><b>做一个总包。</b>在顶层写一份 <code>START.md</code>，列明截止时间、账号代号、各目录位置和缺口。临时解压目录放在总包外。用访达「压缩」或 Windows「压缩为 ZIP」把日期文件夹打成一份 ZIP，随后做<a href="#restore">恢复演练</a>。</li></ol>
+<details open><summary>一张清单，双向查漏</summary>
+<p>先从要保存的东西找文件，再从文件反查它属于哪个账号、项目或消息。用表格记录「账号｜类别｜标题或 ID｜截止时间｜包内路径｜证据｜缺口｜重试条件｜是否需要本人」。</p>
+<dl><dt>聊天</dt><dd>核对最早和最新的样本，展开至少一条分支。只有标题、旧正文、完整到本轮的正文分开计数。</dd>
+<dt>附件与图书馆</dt><dd>分别核对上传文件、生成图片、Library 和项目文件。记录来源消息与原文件的双向链接，打不开的引用列入缺口。</dd>
+<dt>项目与资料空间</dt><dd>每个项目保留名称、指令全文、源文件和最近决定。Space 从首页逐层列子页，正文、附件分开检查。</dd>
+<dt>可重建的设置</dt><dd>保存自定义指令、可见记忆、定时任务的完整提示词、时区、频率和启停状态。Skill 保存可导出的原包和版本，插件记录名称、连接对象及权限。登录凭据留在密码管理器。</dd></dl></details></section><section id="workflow"><h2>日后有更新，怎么接着备份？</h2><p>这是我们的增量流程。手动备份也能沿用这张图，比较两次导出并记录差异。</p>
     <div class="flow">
       <div class="node">确认账号与工作空间 · 保留上一份 ZIP</div>
       <span class="down">↓</span><div class="node">扫描聊天，对照上次记录</div>
@@ -58,18 +77,62 @@ header small{font-weight:800;letter-spacing:.12em}nav a{text-decoration:none}nav
       <span class="down">↓</span><div class="node end">离线打开正文、分支和附件抽查</div>
     </div>
   </section>
-  <section id="notes"><h2>我们踩过的坑</h2><dl>
-    <dt>旧记录算了两遍</dt><dd>有更新的聊天也在旧包里。按上面的例子，旧包有 88 条，本轮处理 30 条，其中 18 条是更新。合并后共有 100 条。</dd>
-    <dt>打开的还是旧正文</dt><dd>遇到过更新失败、旧文件仍能打开的情况。对照最后一条消息的时间，把只有旧版的聊天单独列出来，用有访问权的账号补取。</dd>
-    <dt>分支在另一份文件里</dt><dd>Markdown 方便阅读当前分支。想找当时改写过的回答，需要回到原始 JSON 查看分支树。</dd>
-    <dt>附件只留了链接</dt><dd>断网后才容易发现哪些图片和文档缺了原件。我们按清单逐项匹配本地文件，再抽取几份实际打开。</dd>
-  </dl></section>
-  <section id="tools"><h2>使用工具</h2><dl>
-    <dt>Chrome + Tampermonkey</dt><dd>在自己已登录的浏览器中运行 Workspace Backup 用户脚本，检查增量、补取正文并导出 ZIP。多账号分别操作。</dd>
-    <dt>Python</dt><dd>用本地合并脚本处理多次导出，按会话标识对照重复记录，保留原包方便追查。</dd>
-    <dt>Markdown + JSON</dt><dd>前者用于日常阅读，后者用于追查分支和重建出现乱码的文本。</dd>
-    <dt>CSV + SHA-256</dt><dd>用 CSV 记录资产和待补项。复制后比对文件摘要，确认两份文件内容一致。遗漏项仍要通过清单核对。</dd>
-  </dl></section>
-</main>
-<footer><small>Workspace Backup · 个人独立项目 · 本页仅展示方法与示例</small></footer>
-</html>
+  <section id="tools"><h2>我们的脚本做了什么</h2>
+<p>我们为这次备份写了两套工具。浏览器脚本负责取回有访问权的聊天，Python 工具负责合并、检索与还原。它们是本项目的自用版本，首次备份可以完全按上面的官方路径操作。</p>
+<dl><dt>Chrome + 篡改猴</dt><dd>Workspace Backup v0.2.5 在浏览器里保存进度。选定工作空间，点「备份新增和更新」，可暂停、调请求间隔，服务繁忙时会延长等待。需要时在「更多操作」里检查缺正文的聊天、导入同格式旧快照或重新备份全部。</dd>
+<dt>补取正文</dt><dd>在有权访问的账号下，核对工作空间，点「用当前账号补正文」，完成后导出本地备份 ZIP。保留此前的快照直到新版验收。浏览器缓存随配置文件变化，换电脑靠导出的 ZIP 接续。</dd>
+<dt>离线工具</dt><dd>Python 按会话和消息编号比对多份导出，SQLite 支持按词搜索。Markdown 供阅读，原始 JSON 用于找分支或重建乱码文本。CSV 连接消息、附件与缺口，SHA-256 比对文件字节。</dd></dl>
+<details><summary>没有我们的脚本，想找公开工具？</summary><p>可先看 <a href="https://github.com/huhusmang/ChatGPT-Exporter">ChatGPT-Exporter</a> 的增量、分支与附件选项，已有官方包可参考 <a href="https://github.com/rschaer/chatgpt-export-reader">ChatGPT Export Reader</a>。这些是第三方项目，功能来自项目说明，未参与下方实测。先用一条可分享的样本核对结果，留意登录页读取权限和组织规定。</p></details></section>
+<section id="notes"><h2>最耗精力的返工</h2>
+<p>下面按任务中反复出现的问题整理。我们没有逐项计时，顺序反映的是依赖关系。</p>
+<dl><dt>等第二个账号的包</dt><dd>最早一份做好时，另一份还在排队。每补一次都重压、加密、上传，之前的回执就对应旧版了。现在先定截止时间，给各账号留独立目录，收齐后统一封包。等不到的写明缺口和下一次补档条件。</dd>
+<dt>一边聊天一边追进度</dt><dd>扫描期间又有新消息，刚完成的包立刻看起来落后。固定一次扫描的截止时间，之后的更新留到下一轮。例：旧包 88 条，新增 12 条，更新 18 条，未变 70 条。本轮读取 30 条，合并后共 100 条。</dd>
+<dt>能打开但内容旧</dt><dd>有一轮 29 条待处理，27 条成功，另 2 条只保留了旧正文。核对各条最后消息与时间，再决定补取哪些。导出正常也要查看失败列表。</dd>
+<dt>同一段聊天出现几次</dt><dd>两个账号、官方包和历史快照可能互相覆盖。先按账号与工作空间保留来源，再对会话 ID、消息 ID、时间和分支树。ID 相同但内容变化的保留版本。标题相同、文件名相同或 ZIP 字节不同，都不能单独用来判断正文是否重复。</dd>
+<dt>图片像是永远补不完</dt><dd>同一张图可能在多轮快照里反复被引用。先按稳定文件编号找原件，再按 SHA-256 核对同字节副本。同名不同内容分开存；一件原件挂多个来源。只有名字或尺寸相近的列为候选，别算作找回。</dd>
+<dt>下载卡住就从头来</dt><dd>先核对登录账号、链接有效期和剩余磁盘空间。若网络频繁中断，检查来源是否支持续传，或已有受信任的存储端能否直接读到文件。换环境先试读一个小文件，别让程序在同一处循环重试。</dd>
+<dt>存了很多份却找不到入口</dt><dd>只指定一个当前版本。每份副本的回执写明版本、大小、摘要、是否完整下载并打开过。同步图标、云端大小、服务器哈希和异机还原分别记录，避免拿昨天的校验结果证明今天的包。</dd></dl></section>
+<section id="size"><h2>从 2.475 GB 到 1.396 GB</h2>
+<p>同一批资料约缩小 43.6%。下面用十进制 GB 和 MB，列出实际成品。不同方法会碰到同一份数据，各项节省量不能累加。</p>
+<dl><dt>2.475 GB · 初次合包</dt><dd>两个账号的官方导出与三份历史快照一起收进来。外层文件名各不相同，里面仍有重复内容。</dd>
+<dt>2.387 GB · 第一轮</dt><dd>找到 139 处字节相同的副本，省下 88.5 MB。为每个原路径保留映射，恢复时能放回原位。</dd>
+<dt>1.396 GB · 精简版</dt><dd>两份官方 ZIP 内有 170 个相同的压缩流可共享，约 201.3 MB 的压缩附件可从历史数据精确重建。23 个文本成员的数据块从约 101 MB 降到 44.8 MB。保留了可直接检索的索引。五份 ZIP 还原后均与原件哈希一致。</dd>
+<dt>1.406 GB · 后续增量</dt><dd>再收进两个账号的新内容，保留同一编号下的版本差异。新版实物 1,406,320,985 字节，813 项清单校验通过。新版清单和前一版五包还原是两次不同检查。</dd></dl>
+<h3>哪些文件值得压？</h3>
+<div class="pair"><article><h3>优先处理</h3><p>JSON、Markdown、CSV、HTML 和日志通常适合无损压缩。多次导出的同一份正文、从原包解出的副本、多个目录内相同的附件，先查重复。可重建的索引也占空间，但这次保留它，方便随时查一句话。</p></article>
+<article><h3>优先保留原样</h3><p>JPEG、PNG、MP4、M4A、Office 文档和现成 ZIP 多数已经压缩过。PDF 视内部内容而定。先拿小样试压看差额，别把转码后的文件当原件。加密放在压缩之后。</p></article></div>
+<p><b>为什么停在这里？</b>再往 1 GB 压还需省近 396 MB。我们同时要求五份原包能逐字节还原、单条可查。没有验证过满足这些条件的 1 GB 方案。普通备份直接保留源 ZIP 更省事，做分块重建还要同时保存映射、解码工具及兼容版本。</p></section><section id="restore"><h2>恢复演练：换一台电脑，从哪里开始？</h2>
+<ol class="steps"><li><b>从副本取回。</b>选一个标有版本和日期的总包，复制到空目录。若是加密映像，先核密文摘要，再用原工具解锁，把里面的 ZIP 复制出来。密码和恢复说明要能在旧电脑不可用时取得。</li>
+<li><b>核对文件。</b>下面命令任选一条，换成实际文件名。保存时把摘要另存到安全位置，取回时逐字符比对；不一致就换副本。解压总包后先读 START.md，再分别解压其中的官方 ZIP。</li></ol>
+<pre>macOS     shasum -a 256 "备份.zip"
+Windows   Get-FileHash -Algorithm SHA256 "备份.zip"
+Linux     sha256sum "备份.zip"</pre>
+<p>Windows 命令在 PowerShell 运行。明文、密文、各分卷分别有自己的摘要。只有同一层的同一文件才能直接比对。</p>
+<ol class="steps" start="3"><li><b>断网抽查。</b>在官方查看器里搜三个样本，比较旧对话、最新回复、曾修改的旁支。打开一张图和一份文档，再从附件清单反查原消息。把打不开的条目记入缺口，包含文件名、来源和下一步。</li>
+<li><b>找回一个项目。</b>从项目指令、最近讨论和关联文件重建一页接手说明：目标、已决定事项、停在哪里、下一步、出处。到新账号手工重建指令和任务，重新授权插件，核对时区后再启用定时任务。</li>
+<li><b>交给另一位 AI。</b>按关键词找命中项，只取相关原话、日期和必要附件。个人账号间可在新对话上传选定的 JSON 作为参考，过大时按完整会话拆分。原来的侧栏会话、共享权限和任务状态无法靠上传 ZIP 自动重建。<a href="https://help.openai.com/en/articles/9106926-transferring-conversations-from-1-chatgpt-account-to-another-chatgpt-account">官方迁移说明 ↗</a></li></ol>
+<details><summary>拿到分卷了，怎么变回一个文件？</summary><p>先看分卷说明。我们的某个存储端把同一份加密映像按字节切成三段，取齐同一版本的 01、02、03 并核对各卷大小，按序拼回新文件，再核对整份密文摘要。下面只适用于这种原始切片，在 macOS 或 Linux 空目录执行，文件名换成实际名称。</p><pre>cat part01 part02 part03 &gt; restored.dmg</pre><p>若是 7-Zip 等软件生成的分卷，把同版各卷放在一起，用对应软件从首卷打开。单独保留第一卷无法恢复整个包。</p></details>
+<details><summary>只有本项目定制包才有的检索和还原命令</summary><p>先检查顶层是否包含 START.md、__main__.py 和工具目录。以下命令只用于来源可信、摘要核对过的本项目统一包，普通官方 ZIP 走上面的查看器路径。推荐 Python 3.11 以上。命令中的「备份.zip」代表你的实际路径。</p>
+<pre>python3 "备份.zip" coverage
+python3 "备份.zip" search "关键词" --limit 5
+python3 "备份.zip" chat "会话ID"
+python3 "备份.zip" file "文件名"
+python3 "备份.zip" get "定位ID" "取出的文件.pdf"
+python3 "备份.zip" verify</pre>
+<p>需要还原全部原始 ZIP 时，把统一包解到空目录，在该目录下运行。第一条还原五份 ZIP，第二条恢复去重前的路径。对照「压缩原件/原始ZIP清单.md」逐份核对。若系统压缩器版本导致哈希不符，按包内《压缩与恢复说明》使用定版编码器。</p>
+<pre>python3 "工具/还原原始ZIP.py" "/路径/备份.zip" --目录 "."
+python3 "工具/还原重复原件.py" "/路径/备份.zip" --目录 "."</pre>
+<p>下一次更新，使用自用采集器导出的 v2 快照，先让 A 生成新包，再让 B 以上一步的新包为输入。每次使用新文件名，复查 coverage 和更新的分支。</p>
+<pre>python3 "备份.zip" update "A快照.zip" "更新A.zip"
+python3 "更新A.zip" update "B快照.zip" "更新AB.zip"</pre></details>
+<h3>交付前逐项勾选</h3>
+<form><output aria-live="polite">0 / 6</output>
+<label><input type="checkbox"> 已记下账号、范围、截止时间和当前版本</label><label><input type="checkbox"> 每份原始导出都能定位，摘要可比对</label><label><input type="checkbox"> 离线能读旧聊天、新消息和一条旁支</label><label><input type="checkbox"> 图片和文档能打开，剩余缺件有清单</label><label><input type="checkbox"> 能找回一个项目的指令、文件和最近决定</label><label><input type="checkbox"> 从另一个存储位置取回并解锁，抽查通过</label>
+<button type="reset">重新检查</button> <small>只在当前页计数，刷新重置</small></form></section>
+</main><footer>Workspace Backup · 个人独立项目　<a href="#start">回到导出入口 ↑</a></footer>
+<script>
+const checklist=document.querySelector('form')
+const count=()=>{checklist.querySelector('output').textContent=checklist.querySelectorAll(':checked').length+' / 6'}
+checklist.addEventListener('change',count)
+checklist.addEventListener('reset',()=>requestAnimationFrame(count))
+</script></body></html>
