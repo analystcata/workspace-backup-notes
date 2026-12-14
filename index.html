@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作空间备份 · Workspace Backup</title>
+<meta name="description" content="记录 ChatGPT Business 工作空间的增量备份流程，并将快照保存为本地 ZIP。">
+<style>
+:root{color-scheme:light;--paper:#edf5fa;--ink:#132638;--muted:#455f73;--line:#a8c3d5;--blue:#174e7a;--white:#f9fcfe}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.7 system-ui,sans-serif}
+header,main,footer{width:min(68rem,calc(100% - 3rem));margin:auto}header,footer{padding:1.2rem 0;border-bottom:1px solid var(--line)}
+small,.file{font-family:ui-monospace,monospace}.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:clamp(2rem,7vw,7rem);align-items:center;padding:clamp(3rem,8vw,6rem) 0}
+h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:clamp(2.6rem,7vw,5rem);line-height:1.08;margin:.65rem 0 1.2rem;letter-spacing:-.055em}
+h2{font-size:1.35rem;margin-top:0}p{max-width:35em;color:var(--muted)}a{color:var(--blue);text-underline-offset:.24em}
+.file{margin:0;background:var(--white);border:1px solid var(--line);box-shadow:8px 8px 0 #c3dbea,16px 16px 0 #dbebf4;padding:1.5rem;transform:rotate(-2deg)}
+.file figcaption{border-bottom:1px dashed var(--line);padding-bottom:.7rem;font-weight:700;color:var(--blue)}.file ol{padding-left:1.8em;margin-bottom:0}.file li{padding:.35rem 0}
+section{padding:2rem 0;border-top:1px solid var(--line)}dl{display:grid;grid-template-columns:auto 1fr;gap:.5rem 1.2rem;margin:0}dt{font-weight:700}dd{margin:0;color:var(--muted)}
+footer{border-top:1px solid var(--line);border-bottom:0;color:var(--muted)}
+@media(max-width:42rem){.hero{grid-template-columns:1fr}.file{transform:none;margin-right:1rem}dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:.7rem}}
+
+nav{display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.92rem}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.7rem}
+header small{font-weight:800;letter-spacing:.12em}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+.flow{max-width:48rem;margin:2rem auto;text-align:center;line-height:1.5}
+.node{margin:auto;padding:.8rem 1rem;background:var(--white);border:1px solid var(--line);border-radius:.55rem;width:fit-content;max-width:100%;box-sizing:border-box}
+.down{display:block;color:var(--blue);font-size:1.4rem}
+.branches{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem}
+.branches div{padding:1rem .5rem;border:1px solid var(--line);background:#deedf6;border-radius:.6rem}
+.branches b{display:block;color:var(--blue);margin-bottom:.3rem}
+.end{color:white;background:var(--blue)}dd{max-width:45em}dt,dd{padding:.35em 0}
+@media(max-width:38rem){.branches{grid-template-columns:1fr}.branches b{display:inline;margin-right:.6rem}.flow{font-size:.92rem}dt{padding-bottom:0}}
+</style>
+<header><small>WORKSPACE BACKUP</small><nav><a href="#workflow">流程图</a><a href="#notes">踩过的坑</a><a href="#tools">使用工具</a></nav></header>
+<main>
+  <div class="hero">
+    <div><small>为 ChatGPT Business 工作空间设计</small>
+      <h1>把工作空间<br>备份到本地</h1>
+      <p>查看哪些聊天新增或更新，按需补取正文，再把备份导出为一个 ZIP 文件。每次导出生成新快照，便于保留过去的备份。</p>
+      <a href="#workflow">查看备份流程图 ↓</a>
+    </div>
+    <figure class="file"><figcaption>增量备份 · 计数示例</figcaption>
+      <p>扫描到 100 条聊天</p>
+      <div>＋ 12 条新增<br>↻ 18 条有更新<br>＝ 70 条未变</div>
+      <figcaption>本轮只需处理 30 条</figcaption>
+    </figure>
+  </div>
+  <section id="workflow"><h2>从一次扫描到一份离线快照</h2>
+    <div class="flow">
+      <div class="node">确认账号与工作空间 · 保留上一份 ZIP</div>
+      <span class="down">↓</span><div class="node">扫描聊天，对照上次记录</div>
+      <span class="down">↙　↓　↘</span>
+      <div class="branches">
+        <div><b>新增</b>抓取首次正文</div>
+        <div><b>有更新</b>读取新版，失败时保留旧版</div>
+        <div><b>未变</b>沿用已有记录</div>
+      </div>
+      <span class="down">↘　↓　↙</span>
+      <div class="node">复查旧版和缺失项，尝试补取，记录剩余缺口</div>
+      <span class="down">↓</span><div class="node">另存 ZIP · 对照附件清单 · 校验文件</div>
+      <span class="down">↓</span><div class="node end">离线打开正文、分支和附件抽查</div>
+    </div>
+  </section>
+  <section id="notes"><h2>我们踩过的坑</h2><dl>
+    <dt>旧记录算了两遍</dt><dd>有更新的聊天也在旧包里。按上面的例子，旧包有 88 条，本轮处理 30 条，其中 18 条是更新。合并后共有 100 条。</dd>
+    <dt>打开的还是旧正文</dt><dd>遇到过更新失败、旧文件仍能打开的情况。对照最后一条消息的时间，把只有旧版的聊天单独列出来，用有访问权的账号补取。</dd>
+    <dt>分支在另一份文件里</dt><dd>Markdown 方便阅读当前分支。想找当时改写过的回答，需要回到原始 JSON 查看分支树。</dd>
+    <dt>附件只留了链接</dt><dd>断网后才容易发现哪些图片和文档缺了原件。我们按清单逐项匹配本地文件，再抽取几份实际打开。</dd>
+  </dl></section>
+  <section id="tools"><h2>使用工具</h2><dl>
+    <dt>Chrome + Tampermonkey</dt><dd>在自己已登录的浏览器中运行 Workspace Backup 用户脚本，检查增量、补取正文并导出 ZIP。多账号分别操作。</dd>
+    <dt>Python</dt><dd>用本地合并脚本处理多次导出，按会话标识对照重复记录，保留原包方便追查。</dd>
+    <dt>Markdown + JSON</dt><dd>前者用于日常阅读，后者用于追查分支和重建出现乱码的文本。</dd>
+    <dt>CSV + SHA-256</dt><dd>用 CSV 记录资产和待补项。复制后比对文件摘要，确认两份文件内容一致。遗漏项仍要通过清单核对。</dd>
+  </dl></section>
+</main>
+<footer><small>Workspace Backup · 个人独立项目 · 本页仅展示方法与示例</small></footer>
+</html>
